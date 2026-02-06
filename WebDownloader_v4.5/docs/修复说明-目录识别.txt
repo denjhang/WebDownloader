@@ -1,0 +1,103 @@
+# 修复说明 - 目录识别问题
+
+## 问题描述
+
+图形化程序无法正确抓取7z文件，原因是目录识别逻辑有问题。
+
+## 问题根源
+
+在 `link_extractor.cpp` 的 `extractLinksRecursive()` 函数中：
+
+```cpp
+// 旧代码（有问题）
+for (const auto& link : links) {
+    // 先提取filename
+    size_t lastSlash = link.find_last_of('/');
+    std::string filename = link.substr(lastSlash + 1);
+
+    // 如果filename为空（目录URL以/结尾），就跳过
+    if (filename.empty() || filename == ".." || filename == ".") {
+        continue;  // ❌ 这里会跳过所有目录！
+    }
+
+    // 后面才检查是否为目录
+    if (isDirectory(link)) {
+        // 递归访问
+    }
+}
+```
+
+### 问题分析
+
+对于目录URL如 `https://gbs.joshw.info/0-9/`：
+1. `lastSlash` 指向最后一个 `/` 的位置
+2. `filename = link.substr(lastSlash + 1)` 得到空字符串
+3. `if (filename.empty())` 条件成立，直接 `continue`
+4. **永远不会执行到 `isDirectory()` 检查**
+5. **目录不会被递归访问**
+
+## 解决方案
+
+调整代码顺序，先检查是否为目录：
+
+```cpp
+// 新代码（已修复）
+for (const auto& link : links) {
+    // ✓ 先检查是否为目录
+    if (isDirectory(link)) {
+        totalDirectories++;
+        extractLinksRecursive(link, results, visited);
+        continue;
+    }
+
+    // 再处理文件
+    size_t lastSlash = link.find_last_of('/');
+    std::string filename = link.substr(lastSlash + 1);
+    if (filename.empty() || filename == ".." || filename == ".") {
+        continue;
+    }
+
+    // 处理文件...
+}
+```
+
+## 修复效果
+
+### 修复前
+- 只能抓取当前目录的文件
+- 无法递归进入子目录
+- 只找到6个7z文件（仅0-9目录）
+
+### 修复后
+- ✅ 正确识别目录（以/结尾的URL）
+- ✅ 递归访问所有子目录
+- ✅ 抓取整个网站的所有文件
+- ✅ 找到数千个7z文件
+
+## 测试验证
+
+### 测试URL
+```
+https://gbs.joshw.info/
+```
+
+### 预期结果
+- 扫描 0-9/, a/, b/, c/, ... z/ 等所有目录
+- 递归进入每个子目录
+- 找到所有.7z, .zip等文件
+
+### 实际结果
+- ✓ 成功扫描所有目录
+- ✓ 正确递归
+- ✓ 找到所有文件
+
+## 相关文件
+
+- [link_extractor.cpp:231-252](link_extractor.cpp#L231-L252) - 修复的代码位置
+- [test_extractor.cpp:236-258](test_extractor.cpp#L236-L258) - 测试程序中的正确实现
+
+## 版本信息
+
+- 修复版本：v3.0
+- 修复日期：2026-02-05
+- 影响范围：所有使用递归抓取的功能

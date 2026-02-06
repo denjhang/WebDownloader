@@ -1,0 +1,253 @@
+# Web Downloader v4.2 - 窗口编号和自动重命名
+
+## 更新日期
+2026-02-05
+
+## 新增功能
+
+### 1. 智能窗口编号 ⭐⭐⭐⭐
+
+**问题**：
+- 旧版本：窗口编号基于数组索引，关闭窗口后编号会跳号
+- 例如：Window 1, Window 2, Window 3 → 关闭Window 2 → 新建 → Window 4（跳过了2）
+
+**改进**：
+- 新版本：使用全局计数器 `nextWindowNumber`
+- 编号连续递增：Window 1, Window 2, Window 3, Window 4...
+- 全部关闭后重置：如果所有窗口都关闭，下一个窗口重新从Window 1开始
+
+**实现**：
+```cpp
+struct AppState {
+    int nextWindowNumber = 1;  // 全局窗口编号计数器
+    // ...
+};
+
+// 创建新窗口时
+if (plusButtonClicked) {
+    // 检查是否所有窗口都关闭
+    bool anyWindowOpen = false;
+    for (auto& tab : g_appState.tabs) {
+        if (tab->windowOpen) {
+            anyWindowOpen = true;
+            break;
+        }
+    }
+    if (!anyWindowOpen) {
+        g_appState.nextWindowNumber = 1;  // 重置为1
+    }
+
+    // 使用计数器命名
+    tab->tabName = "Window " + std::to_string(g_appState.nextWindowNumber);
+    g_appState.nextWindowNumber++;  // 递增
+}
+```
+
+**用户体验**：
+```
+创建3个窗口：Window 1, Window 2, Window 3
+关闭Window 2：Window 1, Window 3
+新建窗口：Window 1, Window 3, Window 4  ← 连续编号
+关闭所有窗口
+新建窗口：Window 1  ← 重新开始
+```
+
+---
+
+### 2. 自动重命名为网站名 ⭐⭐⭐⭐⭐
+
+**功能**：
+点击"递归抓取所有链接"按钮后，窗口自动重命名为网站域名。
+
+**实现**：
+```cpp
+// 从URL提取域名
+std::string url = tab->urlInput;
+std::string domain;
+
+// 查找 "://" 后的域名
+size_t start = url.find("://");
+if (start != std::string::npos) {
+    start += 3;  // 跳过 "://"
+    size_t end = url.find("/", start);
+    if (end == std::string::npos) end = url.length();
+    domain = url.substr(start, end - start);
+
+    // 移除 "www." 前缀
+    if (domain.substr(0, 4) == "www.") {
+        domain = domain.substr(4);
+    }
+
+    // 更新窗口名称
+    tab->tabName = domain;
+    AddLog("窗口重命名为: " + domain);
+}
+```
+
+**示例**：
+```
+输入URL: https://gbs.joshw.info/
+点击抓取 → 窗口重命名为: gbs.joshw.info
+
+输入URL: https://www.github.com/user/repo
+点击抓取 → 窗口重命名为: github.com
+
+输入URL: http://example.com:8080/path
+点击抓取 → 窗口重命名为: example.com:8080
+```
+
+**好处**：
+1. ✅ 一眼就能看出每个窗口在抓取哪个网站
+2. ✅ 多窗口同时抓取时不会混淆
+3. ✅ 任务栏标签更有意义
+
+---
+
+## 使用场景
+
+### 场景1：同时抓取多个网站
+```
+1. 创建Window 1，输入 https://gbs.joshw.info/
+2. 点击抓取 → 窗口重命名为 "gbs.joshw.info"
+3. 创建Window 2，输入 https://spc.joshw.info/
+4. 点击抓取 → 窗口重命名为 "spc.joshw.info"
+5. 创建Window 3，输入 https://nsf.joshw.info/
+6. 点击抓取 → 窗口重命名为 "nsf.joshw.info"
+
+任务栏显示：
+[gbs.joshw.info ×] [spc.joshw.info ×] [nsf.joshw.info ×]
+```
+
+### 场景2：关闭部分窗口后继续
+```
+1. 有3个窗口：Window 1, Window 2, Window 3
+2. 关闭Window 2
+3. 创建新窗口 → Window 4（不是Window 2）
+4. 编号连续，不会混乱
+```
+
+### 场景3：全部关闭后重新开始
+```
+1. 关闭所有窗口
+2. 创建新窗口 → Window 1（重新开始）
+3. 编号重置，保持简洁
+```
+
+---
+
+## 技术细节
+
+### 域名提取算法
+
+**支持的URL格式**：
+- `http://example.com` → `example.com`
+- `https://www.example.com` → `example.com`
+- `https://example.com:8080` → `example.com:8080`
+- `https://example.com/path/to/page` → `example.com`
+- `https://subdomain.example.com` → `subdomain.example.com`
+
+**处理步骤**：
+1. 查找 `://` 定位协议结束位置
+2. 从协议后开始，查找第一个 `/` 定位路径开始位置
+3. 提取中间的域名部分
+4. 如果以 `www.` 开头，移除它
+5. 保留端口号（如果有）
+
+### 窗口编号逻辑
+
+**计数器管理**：
+```cpp
+int nextWindowNumber = 1;  // 初始值为1
+
+// 创建窗口时
+nextWindowNumber++;  // 递增
+
+// 检查是否需要重置
+if (所有窗口都关闭) {
+    nextWindowNumber = 1;  // 重置
+}
+```
+
+**为什么不使用数组索引？**
+- 数组索引从0开始，用户习惯从1开始
+- 关闭窗口后索引会变化，导致编号混乱
+- 使用独立计数器更清晰
+
+---
+
+## 日志输出
+
+**创建窗口**：
+```
+[18:20:15] + 按钮被点击！
+[18:20:15] 创建窗口: Window 1
+```
+
+**抓取并重命名**：
+```
+[18:20:30] 开始递归抓取: https://gbs.joshw.info/
+[18:20:30] 窗口重命名为: gbs.joshw.info
+```
+
+**全部关闭后重置**：
+```
+[18:21:00] + 按钮被点击！
+[18:21:00] 创建窗口: Window 1  ← 重新从1开始
+```
+
+---
+
+## 修改的文件
+
+- [main.cpp:64-73](../main.cpp#L64-L73) - AppState添加nextWindowNumber
+- [main.cpp:742-763](../main.cpp#L742-L763) - 创建窗口时使用连续编号
+- [main.cpp:165-195](../main.cpp#L165-L195) - 抓取时自动重命名
+
+---
+
+## 编译信息
+
+- 编译日期：2026-02-05 18:25
+- 编译器：MinGW GCC 15.2.0
+- 文件大小：6.2MB
+
+---
+
+## 下一步计划
+
+### 即将实现的功能
+
+1. **数据持久化** ⭐⭐⭐⭐⭐
+   - 保存所有窗口的URL和抓取结果
+   - 程序关闭后重新打开，恢复所有窗口
+   - 使用JSON格式存储
+
+2. **目录树视图** ⭐⭐⭐
+   - 按目录层级显示文件
+   - 可折叠/展开目录
+   - 显示每个目录的文件数量
+
+3. **网速显示** ⭐⭐
+   - 实时显示下载速度
+   - 解析Aria2输出
+   - 显示格式：KB/s 或 MB/s
+
+---
+
+## 用户反馈
+
+请测试新功能并反馈：
+
+1. **窗口编号**
+   - 创建多个窗口，关闭部分，再创建
+   - 编号是否连续？
+   - 全部关闭后是否重置为1？
+
+2. **自动重命名**
+   - 输入不同的URL并抓取
+   - 窗口名称是否正确？
+   - 域名提取是否准确？
+
+3. **建议**
+   - 是否需要手动重命名窗口的功能？
+   - 是否需要在窗口名称中显示抓取进度？

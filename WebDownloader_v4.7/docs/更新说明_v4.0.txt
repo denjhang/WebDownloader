@@ -1,0 +1,198 @@
+# Web Downloader v4.0 - 多标签页版本
+
+## 重大更新 🎉
+
+Web Downloader v4.0 是一个重大版本升级，引入了多标签页功能，允许您同时管理多个网站的抓取和下载任务！
+
+## 新功能特性
+
+### ✅ 多标签页系统
+- **创建多个标签页**：点击"+"按钮创建新标签页
+- **独立的抓取任务**：每个标签页可以独立抓取不同的网站
+- **独立的下载任务**：每个标签页可以独立运行Aria2下载
+- **标签页切换**：点击标签页按钮快速切换
+- **自动命名**：标签页自动命名为Tab 1, Tab 2, Tab 3...
+
+### ✅ 窗口自动最大化
+- 程序启动时自动最大化窗口
+- 充分利用屏幕空间
+
+### ✅ 显示全部链接
+- 不再限制显示20个链接
+- 显示所有已抓取的链接
+- 支持滚动查看
+- 实时显示链接总数
+
+### ✅ 下载目录自动分类
+- 根据网站域名自动创建下载目录
+- 例如：`https://gbs.joshw.info/` → `downloads/gbs.joshw.info/`
+- 避免不同网站的文件混在一起
+- 自动清理非法字符
+
+## 使用说明
+
+### 1. 创建和管理标签页
+
+**创建新标签页**：
+1. 点击左上角的"+"按钮
+2. 新标签页会自动创建并切换到该标签页
+3. 每个标签页都有独立的URL输入框和抓取状态
+
+**切换标签页**：
+1. 点击标签页按钮（Tab 1, Tab 2等）
+2. 当前活动的标签页会高亮显示（蓝色）
+
+### 2. 在不同标签页中抓取
+
+**示例场景**：同时抓取多个网站
+1. 在Tab 1中输入 `https://gbs.joshw.info/`
+2. 点击"递归抓取所有链接"
+3. 点击"+"创建Tab 2
+4. 在Tab 2中输入另一个网站URL
+5. 点击"递归抓取所有链接"
+6. 两个标签页可以同时进行抓取！
+
+### 3. 独立下载
+
+每个标签页都有独立的：
+- 文件列表
+- 文件类型筛选
+- Aria2下载进程
+- 下载目录
+
+这意味着您可以：
+- 在Tab 1中抓取网站A并开始下载
+- 同时在Tab 2中抓取网站B并开始下载
+- 两个下载任务互不干扰
+
+### 4. 日志共享
+
+所有标签页共享同一个日志区域，您可以看到：
+- 哪个标签页正在抓取
+- 哪个标签页正在下载
+- 所有操作的时间戳
+
+## 技术实现
+
+### 架构重构
+
+**TabState结构**（单个标签页状态）：
+```cpp
+struct TabState {
+    char urlInput[512];
+    LinkExtractor linkExtractor;
+    std::vector<LinkInfo> extractedLinks;
+    std::set<std::string> availableExtensions;
+    std::set<std::string> selectedExtensions;
+    bool extracting;
+    std::string statusMessage;
+    std::atomic<int> currentDirs;
+    std::atomic<int> currentFiles;
+    std::mutex linksMutex;
+
+    // Aria2进程管理
+    HANDLE aria2Process;
+    HANDLE aria2Thread;
+    bool aria2Running;
+    std::atomic<bool> shouldStopAria2;
+    std::string downloadDir;
+    std::string tabName;
+};
+```
+
+**AppState结构**（全局应用状态）：
+```cpp
+struct AppState {
+    std::vector<std::unique_ptr<TabState>> tabs;  // 使用unique_ptr管理TabState
+    int activeTabIndex;
+
+    // 全局日志（所有标签页共享）
+    std::string logBuffer;
+    bool autoScrollLog;
+    std::mutex logMutex;
+};
+```
+
+**为什么使用unique_ptr？**
+- TabState包含`std::atomic`和`std::mutex`成员，这些类型不能被复制或移动
+- 使用`std::unique_ptr<TabState>`可以避免移动TabState对象本身
+- vector只移动指针，不移动TabState对象，解决了编译错误
+
+### 关键改进
+
+1. **GetActiveTab()辅助函数**：
+   - 自动获取当前活动标签页
+   - 如果没有标签页，自动创建第一个
+
+2. **线程安全**：
+   - 每个标签页有独立的linksMutex
+   - 全局日志有logMutex保护
+
+3. **资源管理**：
+   - 程序退出时自动停止所有标签页的Aria2进程
+   - 避免资源泄漏
+
+## 版本对比
+
+| 功能 | v3.1 | v4.0 |
+|------|------|------|
+| 窗口最大化 | ✗ | ✓ |
+| 显示全部链接 | ✗（限20个） | ✓ |
+| 下载目录分类 | ✗ | ✓ |
+| 多标签页 | ✗ | ✓ |
+| 同时抓取多个网站 | ✗ | ✓ |
+| 独立下载任务 | ✗ | ✓ |
+
+## 已知限制
+
+1. **标签页不能关闭**：当前版本只能创建标签页，不能关闭（将在后续版本添加）
+2. **标签页不能重命名**：标签页名称自动生成（将在后续版本添加）
+3. **没有数据持久化**：关闭程序后标签页状态不会保存（计划在v4.1添加）
+
+## 下一步计划（v4.1）
+
+- [ ] 数据持久化（保存/恢复标签页状态）
+- [ ] 标签页关闭功能
+- [ ] 标签页重命名
+- [ ] 目录树视图
+- [ ] 网速显示
+
+## 文件清单
+
+- `WebDownloader_v4.0.exe` - 主程序（多标签页版本）
+- `WebDownloader_v3.1.exe` - 旧版本（单标签页）
+- `main.cpp.backup` - 代码备份
+
+## 编译信息
+
+- 编译日期：2026-02-05
+- 编译器：GCC 15.2.0 (MinGW-W64)
+- 依赖库：ImGui, DirectX 11, WinHTTP, nlohmann/json
+
+## 测试建议
+
+1. **基础功能测试**：
+   - 创建单个标签页，抓取一个网站
+   - 验证窗口自动最大化
+   - 验证显示全部链接
+   - 验证下载目录分类
+
+2. **多标签页测试**：
+   - 创建3个标签页
+   - 在不同标签页输入不同URL
+   - 同时开始抓取
+   - 验证标签页切换
+   - 验证独立下载
+
+3. **稳定性测试**：
+   - 长时间运行
+   - 大量链接抓取
+   - 多个标签页同时下载
+
+## 反馈
+
+如有问题或建议，请查看项目文档或提交issue。
+
+---
+
+**享受多标签页带来的便利！** 🚀

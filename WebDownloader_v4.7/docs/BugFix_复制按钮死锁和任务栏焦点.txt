@@ -1,0 +1,234 @@
+# Bug修复：复制全部按钮死锁 + 任务栏焦点问题
+
+## 修复日期
+2026-02-05
+
+## 问题1：复制全部按钮导致程序卡死 ⭐⭐⭐⭐⭐
+
+### 问题描述
+点击日志面板的"复制全部"按钮后，整个程序卡死无响应。
+
+### 根本原因
+**死锁（Deadlock）**：
+
+```cpp
+// 错误的代码 (main.cpp:319-323)
+if (ImGui::SmallButton("复制全部")) {
+    std::lock_guard<std::mutex> lock(g_appState.logMutex);  // ← 第1次获取锁
+    ImGui::SetClipboardText(g_appState.logBuffer.c_str());
+    ::AddLog("✓ 已复制到剪贴板");  // ← AddLog内部也要获取同一个锁
+}
+
+// AddLog函数 (main.cpp:349-350)
+void AddLog(const std::string& message) {
+    std::lock_guard<std::mutex> lock(g_appState.logMutex);  // ← 第2次获取锁 → 死锁！
+    // ...
+}
+```
+
+**死锁发生过程**：
+1. 用户点击"复制全部"按钮
+2. 代码获取 `logMutex` 锁
+3. 调用 `AddLog()` 函数
+4. `AddLog()` 尝试获取同一个 `logMutex` 锁
+5. **死锁**：同一个线程试图两次获取同一个不可重入的互斥锁
+
+### 解决方案
+
+**在调用 `AddLog` 之前释放锁**：
+
+```cpp
+// 修复后的代码
+if (ImGui::SmallButton("复制全部")) {
+    std::string textToCopy;
+    {
+        std::lock_guard<std::mutex> lock(g_appState.logMutex);
+        textToCopy = g_appState.logBuffer;  // 复制数据
+    }  // ← 锁在这里自动释放
+
+    ImGui::SetClipboardText(textToCopy.c_str());
+    ::AddLog("✓ 已复制到剪贴板");  // ← 现在可以安全调用
+}
+```
+
+**关键改进**：
+1. 使用局部作用域 `{}` 限制锁的生命周期
+2. 先复制数据到临时变量 `textToCopy`
+3. 锁释放后再调用 `AddLog()`
+4. 避免了死锁
+
+### 技术要点
+
+**为什么会死锁？**
+- C++的 `std::mutex` 是**不可重入**的（non-recursive）
+- 同一个线程不能多次获取同一个 `std::mutex`
+- 如果需要重入，应该使用 `std::recursive_mutex`
+
+**为什么不用 recursive_mutex？**
+- `recursive_mutex` 性能较差
+- 通常表示设计有问题
+- 正确的做法是避免嵌套锁
+
+---
+
+## 问题2：任务栏按钮无响应 ⭐⭐⭐⭐
+
+### 问题描述
+任务栏的所有按钮（"+"、"自动布局"、窗口标签、关闭按钮）都无法响应点击。
+
+### 用户反馈
+通过诊断日志发现：
+- 任务栏窗口 `Hovered: 是` ✓
+- 按钮悬停检测正常 ✓
+- 但按钮点击事件不触发 ✗
+
+### 根本原因
+**ImGui焦点系统问题**：
+- 子窗口获得焦点后，即使任务栏在视觉上位于最上层
+- ImGui仍然将输入事件优先发送给有焦点的子窗口
+- 任务栏虽然检测到鼠标悬停，但点击事件被子窗口拦截
+
+### 解决方案
+
+**强制任务栏获得焦点**：
+
+```cpp
+// 在渲染任务栏之前
+ImVec2 mousePos = ImGui::GetMousePos();
+if (mousePos.y < taskbarHeight) {
+    ImGui::SetNextWindowFocus();  // ← 强制任务栏获得焦点
+}
+
+ImGui::Begin("Taskbar", nullptr, ...);
+```
+
+**工作原理**：
+1. 每帧检测鼠标位置
+2. 如果鼠标在任务栏区域（Y < 50），强制任务栏获得焦点
+3. 这样点击事件就会发送给任务栏而不是子窗口
+
+### 其他尝试过的方案
+
+#### 方案1：移除全屏主窗口 ✗
+- **思路**：主窗口覆盖了任务栏
+- **结果**：失败，子窗口仍然会覆盖
+
+#### 方案2：调整渲染顺序 ✗
+- **思路**：任务栏最后渲染，应该在最上层
+- **结果**：失败，渲染顺序 ≠ 输入处理顺序
+
+#### 方案3：限制子窗口位置 ✗
+- **思路**：子窗口不能移动到任务栏区域
+- **结果**：部分有效，但焦点问题仍然存在
+
+#### 方案4：强制焦点（当前方案）✓
+- **思路**：鼠标在任务栏时，强制任务栏获得焦点
+- **结果**：应该能解决问题
+
+---
+
+## 诊断日志系统
+
+为了诊断任务栏问题，添加了详细的日志：
+
+```cpp
+// 每60帧记录任务栏状态
+if (frameCount % 60 == 0) {
+    bool isHovered = ImGui::IsWindowHovered(...);
+    bool isFocused = ImGui::IsWindowFocused();
+    AddLog("任务栏状态 - Hovered: " + ... + ", Focused: " + ...);
+}
+
+// 检测按钮悬停
+if (plusButtonHovered && frameCount % 30 == 0) {
+    AddLog("+ 按钮被悬停");
+}
+
+// 检测按钮点击
+if (plusButtonClicked) {
+    AddLog("+ 按钮被点击！");
+}
+```
+
+这些日志帮助我们准确定位了问题。
+
+---
+
+## 测试建议
+
+### 测试1：复制全部功能
+1. 运行程序，等待日志中有一些内容
+2. 点击"复制全部"按钮
+3. **预期结果**：程序不卡死，日志显示"✓ 已复制到剪贴板"
+4. 打开记事本，按Ctrl+V粘贴
+5. **预期结果**：成功粘贴日志内容
+
+### 测试2：任务栏按钮
+1. 运行程序
+2. 将鼠标移动到任务栏的"+"按钮上
+3. **预期结果**：日志显示"任务栏状态 - Hovered: 是, Focused: 是"
+4. 点击"+"按钮
+5. **预期结果**：
+   - 日志显示"+ 按钮被点击！"
+   - 创建新窗口
+
+### 测试3：自动布局按钮
+1. 创建2-3个窗口
+2. 点击"自动布局"按钮
+3. **预期结果**：所有窗口自动排列成网格
+
+---
+
+## 修改的文件
+
+- [main.cpp:319-327](../main.cpp#L319-L327) - 修复复制全部按钮死锁
+- [main.cpp:680-695](../main.cpp#L680-L695) - 添加任务栏强制焦点
+
+---
+
+## 编译信息
+
+- 编译日期：2026-02-05 17:40
+- 编译器：MinGW GCC 15.2.0
+- 文件大小：6.2MB
+
+---
+
+## 重要性
+
+⭐⭐⭐⭐⭐ 严重bug，必须修复
+
+这两个bug都会导致程序无法正常使用：
+- 复制按钮死锁会让程序完全卡死
+- 任务栏按钮无响应会让多窗口功能无法使用
+
+---
+
+## 如果问题仍然存在
+
+如果任务栏按钮仍然无响应，请尝试：
+
+### 临时解决方案：使用键盘快捷键
+可以添加键盘快捷键来创建窗口：
+```cpp
+if (ImGui::IsKeyPressed(ImGuiKey_N) && io.KeyCtrl) {
+    // Ctrl+N 创建新窗口
+}
+```
+
+### 终极解决方案：改用标签页系统
+如果ImGui的窗口系统问题无法解决，可以改用传统的标签页：
+```cpp
+if (ImGui::BeginTabBar("MainTabBar")) {
+    if (ImGui::TabItemButton("+", ImGuiTabItemFlags_Trailing)) {
+        // 创建新标签页
+    }
+    for (auto& tab : tabs) {
+        if (ImGui::BeginTabItem(tab->name.c_str())) {
+            // 渲染标签页内容
+            ImGui::EndTabItem();
+        }
+    }
+    ImGui::EndTabBar();
+}
+```

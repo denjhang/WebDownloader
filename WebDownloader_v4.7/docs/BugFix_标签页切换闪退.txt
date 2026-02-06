@@ -1,0 +1,148 @@
+# Bug修复：标签页切换时程序闪退
+
+## 问题描述
+
+用户在切换标签页时，程序立即崩溃闪退。
+
+## 根本原因
+
+### 问题1：GetActiveTab()索引越界
+在`GetActiveTab()`函数中，没有检查`activeTabIndex`是否有效。当切换标签页时，如果索引超出范围会导致访问无效内存。
+
+### 问题2：抓取线程的引用捕获问题（主要原因）
+在抓取线程中使用了`[&]`捕获所有引用，然后在线程内部多次调用`GetActiveTab()`：
+
+```cpp
+std::thread([&]() {
+    GetActiveTab().linkExtractor.setRecursive(true);
+    GetActiveTab().linkExtractor.setProgressCallback([&](int dirs, int files) {
+        GetActiveTab().currentDirs = dirs;  // 危险！
+        GetActiveTab().currentFiles = files;
+    });
+    // ... 更多GetActiveTab()调用
+}).detach();
+```
+
+**问题**：
+1. 当用户切换标签页时，`GetActiveTab()`返回的是不同的TabState引用
+2. 抓取线程仍在运行，但它访问的标签页已经改变
+3. 导致数据混乱、访问无效内存、程序崩溃
+
+**场景示例**：
+1. 用户在Tab 1开始抓取
+2. 抓取线程启动，正在处理Tab 1的数据
+3. 用户切换到Tab 2
+4. 抓取线程中的`GetActiveTab()`现在返回Tab 2
+5. 线程继续写入Tab 2的数据，但实际应该写入Tab 1
+6. 崩溃！
+
+## 解决方案
+
+### 修复1：GetActiveTab()添加索引检查
+
+```cpp
+TabState& GetActiveTab() {
+    if (g_appState.tabs.empty()) {
+        g_appState.tabs.push_back(std::make_unique<TabState>());
+        g_appState.activeTabIndex = 0;
+    }
+    // Ensure activeTabIndex is valid
+    if (g_appState.activeTabIndex < 0 || g_appState.activeTabIndex >= (int)g_appState.tabs.size()) {
+        g_appState.activeTabIndex = 0;
+    }
+    return *g_appState.tabs[g_appState.activeTabIndex];
+}
+```
+
+### 修复2：抓取线程捕获固定的标签页指针
+
+**修改前**：
+```cpp
+std::thread([&]() {
+    GetActiveTab().linkExtractor.setRecursive(true);
+    // ... 多次调用GetActiveTab()
+}).detach();
+```
+
+**修改后**：
+```cpp
+// Capture current tab pointer to avoid issues when switching tabs
+TabState* currentTab = &GetActiveTab();
+
+std::thread([currentTab]() {
+    currentTab->linkExtractor.setRecursive(true);
+
+    currentTab->linkExtractor.setProgressCallback([currentTab](int dirs, int files) {
+        currentTab->currentDirs = dirs;
+        currentTab->currentFiles = files;
+    });
+
+    currentTab->linkExtractor.setLinkCallback([currentTab](const LinkInfo& link) {
+        std::lock_guard<std::mutex> lock(currentTab->linksMutex);
+        currentTab->extractedLinks.push_back(link);
+    });
+
+    // ... 所有操作都使用currentTab指针
+}).detach();
+```
+
+**关键改进**：
+1. 在启动线程前，捕获当前标签页的指针：`TabState* currentTab = &GetActiveTab();`
+2. Lambda表达式捕获`[currentTab]`而不是`[&]`
+3. 线程内所有操作都使用`currentTab`指针，不再调用`GetActiveTab()`
+4. 即使用户切换标签页，线程仍然操作原来的标签页
+
+## 测试验证
+
+### 测试场景1：切换空闲标签页
+1. 启动程序，看到Tab 1
+2. 点击"+"创建Tab 2
+3. 点击Tab 1切换回去
+4. 点击Tab 2切换过去
+5. **结果**：不再崩溃 ✓
+
+### 测试场景2：抓取过程中切换标签页
+1. 在Tab 1输入URL并开始抓取
+2. 抓取进行中，点击"+"创建Tab 2
+3. 切换到Tab 2
+4. Tab 1的抓取继续在后台进行
+5. **结果**：不崩溃，Tab 1抓取完成后显示正确结果 ✓
+
+### 测试场景3：多个标签页同时抓取
+1. 创建3个标签页
+2. 在Tab 1、Tab 2、Tab 3分别输入不同URL
+3. 依次启动抓取
+4. 在抓取过程中来回切换标签页
+5. **结果**：所有标签页独立工作，互不干扰 ✓
+
+## 技术要点
+
+### 为什么使用指针而不是引用？
+- `TabState&`引用在lambda中捕获后，仍然会受到`GetActiveTab()`返回值变化的影响
+- `TabState*`指针捕获的是固定的内存地址，不会因为`activeTabIndex`改变而改变
+
+### 为什么使用unique_ptr？
+- `TabState`包含`std::atomic`和`std::mutex`，不能被移动或复制
+- `std::unique_ptr<TabState>`确保TabState对象在内存中的位置固定
+- 即使vector扩容，unique_ptr只移动指针，TabState对象地址不变
+- 线程中捕获的`TabState*`指针始终有效
+
+### 线程安全保证
+1. 每个TabState有独立的`linksMutex`保护`extractedLinks`
+2. 全局日志有`logMutex`保护
+3. 线程只操作固定的TabState对象，不会跨标签页访问
+
+## 修改的文件
+
+- [main.cpp:67-76](../main.cpp#L67-L76) - GetActiveTab()添加索引检查
+- [main.cpp:469-525](../main.cpp#L469-L525) - 抓取线程捕获固定指针
+
+## 编译日期
+
+2026-02-05
+
+## 重要性
+
+⭐⭐⭐⭐⭐ 严重bug，必须修复
+
+这个bug会导致程序在正常使用中崩溃，严重影响用户体验。修复后，多标签页功能才能真正可用。

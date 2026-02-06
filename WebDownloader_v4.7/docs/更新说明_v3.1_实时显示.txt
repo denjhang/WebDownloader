@@ -1,0 +1,166 @@
+Web Downloader v3.1 - 实时链接显示更新
+================================
+
+## 更新内容
+
+### 实时链接显示 ⭐⭐⭐⭐⭐
+
+之前版本：
+- 链接抓取完成后才显示结果
+- 抓取过程中只能看到目录和文件计数
+- 无法实时了解正在抓取什么文件
+
+新版本：
+- ✅ 抓取一条显示一条，实时更新
+- ✅ 显示最新的20个文件
+- ✅ 自动滚动到最新条目
+- ✅ 线程安全的链接访问
+
+## 技术实现
+
+### 1. 添加链接回调机制
+
+在 `link_extractor.h` 中添加：
+```cpp
+void setLinkCallback(std::function<void(const LinkInfo&)> callback) {
+    linkCallback = callback;
+}
+
+std::function<void(const LinkInfo&)> linkCallback;
+```
+
+### 2. 在抓取时调用回调
+
+在 `link_extractor.cpp` 的 `extractLinksRecursive()` 中：
+```cpp
+LinkInfo info;
+info.url = link;
+info.filename = filename;
+info.extension = extension;
+
+results.push_back(info);
+totalFiles++;
+
+// Call link callback for real-time display
+if (linkCallback) {
+    linkCallback(info);
+}
+```
+
+### 3. 线程安全的链接存储
+
+在 `main.cpp` 的 `AppState` 中添加互斥锁：
+```cpp
+struct AppState {
+    std::vector<LinkInfo> extractedLinks;
+    std::mutex linksMutex;  // Protect extractedLinks for thread-safe access
+    // ...
+};
+```
+
+### 4. 设置实时回调
+
+在抓取线程中：
+```cpp
+// Set link callback to display links in real-time
+g_appState.linkExtractor.setLinkCallback([&](const LinkInfo& link) {
+    std::lock_guard<std::mutex> lock(g_appState.linksMutex);
+    g_appState.extractedLinks.push_back(link);
+});
+```
+
+### 5. UI实时显示
+
+修改链接预览区域：
+```cpp
+// Show real-time link preview
+{
+    std::lock_guard<std::mutex> lock(g_appState.linksMutex);
+    if (!g_appState.extractedLinks.empty()) {
+        ImGui::Text("已找到的文件（最新20个）：");
+        ImGui::BeginChild("LinkPreview", ImVec2(0, 200), true);
+
+        // Show the last 20 links (most recent)
+        int startIdx = std::max(0, (int)g_appState.extractedLinks.size() - 20);
+        for (int i = startIdx; i < (int)g_appState.extractedLinks.size(); i++) {
+            const auto& link = g_appState.extractedLinks[i];
+            ImGui::TextWrapped("[%s] %s", link.extension.c_str(), link.filename.c_str());
+        }
+
+        // Auto-scroll to bottom to show newest links
+        if (g_appState.extracting && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 10) {
+            ImGui::SetScrollHereY(1.0f);
+        }
+
+        ImGui::EndChild();
+    }
+}
+```
+
+## 使用效果
+
+### 抓取过程中的实时显示
+
+```
+抓取进度：目录: 5  文件: 127
+
+已找到的文件（最新20个）：
+[7z] 007 - Everything or Nothing (USA).7z
+[7z] 007 - The World Is Not Enough (USA, Europe).7z
+[7z] 10-Pin Bowling (USA, Europe).7z
+[7z] 102 Dalmatians - Puppies to the Rescue (USA).7z
+[7z] 2 Games in 1 - Columns Crown + ChuChu Rocket! (USA).7z
+[7z] 2 Games in 1 - Dragon Ball Z - The Legacy of Goku I & II (USA).7z
+...（自动滚动显示最新的20个文件）
+```
+
+### 特点
+
+1. **实时更新**：每找到一个文件就立即显示
+2. **最新优先**：始终显示最新的20个文件
+3. **自动滚动**：抓取过程中自动滚动到底部
+4. **线程安全**：使用互斥锁保护共享数据
+
+## 性能优化
+
+- 使用回调机制，避免轮询
+- 只显示最新20个文件，避免UI卡顿
+- 线程安全的访问，避免数据竞争
+- 自动滚动只在接近底部时触发
+
+## 注意事项
+
+- 抓取大型网站时，链接列表会不断更新
+- 显示区域只显示最新20个文件，完整列表在抓取完成后可用
+- 所有链接都会被保存，只是UI只显示最新的部分
+
+## 版本对比
+
+| 功能 | v3.1（旧） | v3.1（新） |
+|------|-----------|-----------|
+| 实时计数 | ✓ | ✓ |
+| 实时链接显示 | ✗ | ✓ |
+| 自动滚动 | ✗ | ✓ |
+| 线程安全 | 部分 | 完整 |
+| 显示数量 | 前10个 | 最新20个 |
+
+## 修改的文件
+
+1. [link_extractor.h](../link_extractor.h) - 添加linkCallback
+2. [link_extractor.cpp](../link_extractor.cpp) - 调用linkCallback
+3. [main.cpp](../main.cpp) - 添加linksMutex，设置回调，更新UI
+
+## 编译说明
+
+```bash
+cd build
+make -j4
+# 如果链接失败，使用手动链接：
+c++ CMakeFiles/WebDownloader.dir/*.o CMakeFiles/WebDownloader.dir/imgui/*.o \
+  -o WebDownloader.exe -lwinhttp -ld3d11 -ld3dcompiler -ldxgi -lgdi32 \
+  -ldwmapi -limm32 -lole32 -lshell32 -lurlmon -static-libgcc -static-libstdc++
+```
+
+## 更新日期
+
+2026-02-05

@@ -1,0 +1,121 @@
+Web Downloader v3.0 更新说明
+================================
+
+本次重大更新：
+
+## 架构重构 ⭐⭐⭐⭐⭐
+
+1. **分离抓取和下载功能**
+   - 程序专注于链接抓取
+   - 下载功能交给专业的aria2处理
+   - 更清晰的职责划分
+
+2. **集成Aria2下载器**
+   - 使用aria2-1.37.0-win-64bit-build1
+   - 支持多线程高速下载（16线程）
+   - 支持断点续传
+   - 支持多文件并发下载（5个）
+
+3. **生成下载脚本**
+   - 自动生成 download.txt（链接列表）
+   - 自动生成 start_download.bat（下载脚本）
+   - 一键启动下载
+
+## 功能改进
+
+1. **移除内置下载器**
+   - 删除 downloader.cpp/h
+   - 简化代码结构
+   - 减小程序体积
+
+2. **优化用户体验**
+   - 抓取完成后生成脚本
+   - 运行脚本即可开始下载
+   - 下载进度由aria2显示
+
+3. **项目目录整理**
+   - tools/ - 存放aria2等工具
+   - docs/ - 存放文档
+   - old_versions/ - 存放旧版本
+   - downloads/ - 下载目录
+
+## Aria2优势
+
+相比内置下载器：
+- ✅ **更快**：16线程并发，单文件16分片
+- ✅ **更稳定**：成熟的下载器，经过大量测试
+- ✅ **更强大**：支持更多协议和功能
+- ✅ **更灵活**：可自定义参数
+
+## 使用流程
+
+1. 运行 WebDownloader_v3.0.exe
+2. 输入网站URL
+3. 点击"递归抓取所有链接"
+4. 选择文件类型
+5. 点击"生成 Aria2 下载脚本"
+6. 运行 start_download.bat
+7. 等待下载完成
+
+## 技术细节
+
+### 生成的下载脚本参数：
+```batch
+aria2c.exe ^
+  --input-file=download.txt ^
+  --dir=downloads ^
+  --max-connection-per-server=16 ^
+  --split=16 ^
+  --min-split-size=1M ^
+  --max-concurrent-downloads=5 ^
+  --continue=true ^
+  --auto-file-renaming=false ^
+  --console-log-level=notice
+```
+
+### 目录结构：
+```
+项目根目录/
+├── WebDownloader_v3.0.exe    # 主程序
+├── download.txt               # 生成的链接列表
+├── start_download.bat         # 生成的下载脚本
+├── downloads/                 # 下载目录
+└── tools/
+    └── aria2-1.37.0-win-64bit-build1/
+        └── aria2c.exe         # Aria2下载器
+```
+
+## 版本对比
+
+| 功能 | v2.x | v3.0 |
+|------|------|------|
+| 链接抓取 | ✓ | ✓ |
+| 内置下载 | ✓ | ✗ |
+| Aria2下载 | ✗ | ✓ |
+| 下载速度 | 中等 | 极快 |
+| 断点续传 | ✓ | ✓ |
+| 多线程 | 4线程 | 16线程 |
+| 文件分片 | 不支持 | 16分片 |
+
+## 注意事项
+
+- 首次使用需确保 tools/aria2-1.37.0-win-64bit-build1/aria2c.exe 存在
+- 下载的文件保存在 downloads/ 目录
+- 可以随时中断和恢复下载（Ctrl+C）
+- 如需修改下载参数，编辑 start_download.bat
+
+## 未来计划
+
+- [ ] 支持自定义aria2参数
+- [ ] 支持下载进度实时显示
+- [ ] 支持下载完成后自动解压
+- [ ] 支持下载队列管理
+
+版本历史：
+  v3.0 - 重构为链接抓取器 + Aria2下载
+  v2.4 - 修复Apache排序链接问题
+  v2.3 - 集成aria2风格的HTTPS下载和重试机制
+  v2.2 - 添加右侧日志区域，过滤无用文件
+  v2.1 - 修复文件识别BUG，实时进度显示
+  v2.0 - 高DPI显示，递归抓取
+  v1.0 - 初始版本

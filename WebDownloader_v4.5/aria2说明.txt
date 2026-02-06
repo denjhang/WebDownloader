@@ -1,0 +1,151 @@
+# Aria2 下载器说明
+
+## 重要提示
+
+Web Downloader 需要 **aria2c.exe** 才能执行下载功能。
+
+## 获取 aria2c.exe
+
+### 方法1：从官方下载（推荐）
+
+1. 访问 aria2 官方发布页面：
+   https://github.com/aria2/aria2/releases
+
+2. 下载最新版本的 Windows 版本：
+   - 文件名类似：aria2-1.37.0-win-64bit-build1.zip
+   - 选择 64 位版本
+
+3. 解压下载的压缩包
+
+4. 将 **aria2c.exe** 复制到以下任一位置：
+   - 与 WebDownloader.exe 相同的目录（推荐）
+   - 或添加到系统 PATH 环境变量
+
+### 方法2：使用包管理器
+
+如果您使用 MSYS2 或 Chocolatey：
+
+```bash
+# MSYS2
+pacman -S mingw-w64-x86_64-aria2
+
+# Chocolatey
+choco install aria2
+```
+
+## 验证安装
+
+打开命令提示符或 PowerShell，运行：
+
+```bash
+aria2c --version
+```
+
+如果显示版本信息，说明安装成功。
+
+## 使用说明
+
+### 在 Web Downloader 中使用
+
+1. 确保 aria2c.exe 在正确位置
+2. 运行 WebDownloader.exe
+3. 抓取链接后点击"开始下载"
+4. 程序会自动调用 aria2c 进行下载
+
+### 命令行使用
+
+您也可以直接使用 aria2c 命令行：
+
+```bash
+# 使用生成的 aria2 脚本下载
+aria2c -i 网站名_aria2.txt -d downloads/网站名 -j 5
+
+# 参数说明：
+# -i : 输入文件（包含下载链接列表）
+# -d : 下载目录
+# -j : 并发下载数量（建议 3-10）
+```
+
+### 高级参数
+
+```bash
+aria2c -i 网站名_aria2.txt \
+  -d downloads/网站名 \
+  -j 5 \
+  -x 16 \
+  -s 16 \
+  --max-connection-per-server=16 \
+  --min-split-size=1M \
+  --file-allocation=none \
+  --continue=true
+
+# 参数说明：
+# -x : 每个文件的最大连接数
+# -s : 每个文件的分片数
+# --max-connection-per-server : 每个服务器的最大连接数
+# --min-split-size : 最小分片大小
+# --file-allocation : 文件分配方式（none 最快）
+# --continue : 支持断点续传
+```
+
+## 常见问题
+
+### Q: 为什么发布包中没有包含 aria2c.exe？
+
+A: 由于以下原因：
+1. aria2c.exe 文件较大（约 5-10 MB）
+2. 用户可能已经安装了 aria2
+3. 避免版本冲突
+4. 许可证分发问题
+
+建议用户从官方渠道下载最新版本。
+
+### Q: 找不到 aria2c.exe 怎么办？
+
+A: 程序会提示错误。请按照上述方法下载并安装 aria2c.exe。
+
+### Q: 可以使用其他下载器吗？
+
+A: 目前 Web Downloader 仅支持 aria2。未来版本可能会支持其他下载器（如 wget、curl）。
+
+### Q: aria2c 下载速度慢怎么办？
+
+A: 可以调整参数：
+- 增加 -j 参数（并发下载数）
+- 增加 -x 参数（每个文件的连接数）
+- 使用 --max-connection-per-server 参数
+
+### Q: 如何查看 aria2 下载进度？
+
+A: Web Downloader 会在日志窗口显示 aria2 的输出，包括下载进度和速度。
+
+## aria2 特性
+
+- ✓ 支持 HTTP/HTTPS/FTP/BitTorrent
+- ✓ 多线程下载
+- ✓ 断点续传
+- ✓ 自动重试
+- ✓ 速度限制
+- ✓ 代理支持
+- ✓ 轻量级（命令行工具）
+
+## 许可证
+
+aria2 是开源软件，使用 GPLv2+ 许可证。
+
+## 相关链接
+
+- aria2 官方网站: https://aria2.github.io/
+- aria2 GitHub: https://github.com/aria2/aria2
+- aria2 文档: https://aria2.github.io/manual/en/html/
+
+## 技术支持
+
+如有问题，请查看：
+1. aria2 官方文档
+2. Web Downloader 使用说明.txt
+3. Web Downloader 项目文档
+
+---
+
+最后更新: 2026-02-06

@@ -1,0 +1,143 @@
+# Web Downloader v4.6.1 Bug修复说明
+
+发布日期: 2026-02-06
+版本: v4.6.1
+
+## 🐛 严重Bug修复
+
+### 问题描述
+
+**症状**：
+- 程序启动时立即崩溃（闪退）
+- 无法正常运行
+
+**原因**：
+- `persistence.cpp` 中的 `TabState` 结构定义与 `main.cpp` 不一致
+- v4.6 在 `main.cpp` 中添加了新成员变量：
+  - `searchParentDirs` (bool)
+  - `searchSubDirs` (bool)
+  - `logBuffer` (std::string)
+  - `autoScrollLog` (bool)
+  - `logMutex` (std::mutex)
+- 但 `persistence.cpp` 中的结构定义未同步更新
+- 导致内存布局不匹配，在 `LoadProgress` 函数中发生段错误
+
+**GDB 调试信息**：
+```
+Thread 1 received signal SIGSEGV, Segmentation fault.
+0x00007ffd6655b197 in msvcrt!memmove ()
+#0  msvcrt!memmove ()
+#1  std::char_traits<char>::copy()
+#2  std::__cxx11::basic_string::_S_copy()
+#3  std::__cxx11::basic_string::operator=()
+#4  LoadProgress(AppState&, std::string const&)
+#5  WinMain()
+```
+
+### 解决方案
+
+**修复内容**：
+1. 更新 `persistence.cpp` 中的 `TabState` 结构定义
+2. 添加缺失的成员变量：
+   ```cpp
+   bool searchParentDirs;      // 搜寻父目录
+   bool searchSubDirs;         // 搜寻子目录
+   std::string logBuffer;      // 独立日志缓冲区
+   bool autoScrollLog;         // 自动滚动日志
+   std::mutex logMutex;        // 日志互斥锁
+   ```
+
+3. 更新 `AppState` 结构定义
+4. 移除全局日志相关成员（已迁移到 TabState）
+
+**修改文件**：
+- `persistence.cpp` - 更新结构定义
+
+## 技术细节
+
+### 问题根源
+
+C++ 中，如果两个编译单元（.cpp 文件）对同一个结构体有不同的定义，会导致：
+1. 内存布局不一致
+2. 成员变量偏移量错误
+3. 访问错误的内存地址
+4. 段错误（Segmentation Fault）
+
+### 正确的做法
+
+**方案 1：使用头文件**（推荐）
+- 在 `.h` 文件中定义结构体
+- 所有 `.cpp` 文件包含同一个头文件
+- 确保定义一致
+
+**方案 2：前向声明**（当前使用）
+- 在每个 `.cpp` 文件中前向声明结构体
+- 需要手动保持一致
+- 容易出错
+
+**改进建议**：
+将 `TabState` 和 `AppState` 定义移到 `main.h` 或单独的头文件中。
+
+## 测试验证
+
+### 测试方法
+```bash
+# 使用 gdb 调试
+gdb ./WebDownloader.exe
+(gdb) run
+(gdb) bt  # 如果崩溃，查看堆栈
+```
+
+### 测试结果
+- ✓ 程序正常启动
+- ✓ 不再崩溃
+- ✓ 可以正常使用
+
+## 影响范围
+
+### 受影响版本
+- v4.6 - 存在此 Bug
+
+### 修复版本
+- v4.6.1 - 已修复
+
+## 升级说明
+
+### 从 v4.6 升级
+1. 直接替换 WebDownloader.exe
+2. 无需其他操作
+3. 程序将正常运行
+
+### 数据兼容性
+- 完全兼容 v4.6 的数据文件
+- progress.json 可以正常加载
+
+## 预防措施
+
+### 未来改进
+1. 将结构体定义移到头文件
+2. 添加单元测试
+3. 使用静态分析工具检查
+4. 在 CI/CD 中添加崩溃测试
+
+### 开发建议
+1. 修改结构体时，检查所有使用该结构体的文件
+2. 使用 `grep` 搜索结构体名称
+3. 确保所有定义一致
+4. 编译后立即测试
+
+## 致歉
+
+对于 v4.6 的崩溃问题，我们深表歉意。这是一个严重的 Bug，影响了程序的基本可用性。
+
+我们已经：
+1. 立即修复了问题
+2. 发布了 v4.6.1 修复版本
+3. 加强了测试流程
+
+感谢用户的反馈和耐心！
+
+---
+
+更新日期: 2026-02-06
+作者: Claude Sonnet 4.5

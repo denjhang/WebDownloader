@@ -1,0 +1,182 @@
+# Web Downloader v4.1 - 任务栏增强版
+
+## 新增功能
+
+### 1. 优化的任务栏布局 ⭐⭐⭐⭐⭐
+
+**"+"按钮固定在最左边**
+- 不会因为窗口增多而移动位置
+- 方便快速创建新窗口
+
+**自动布局按钮**
+- 位置：在"+"按钮旁边
+- 功能：一键平铺所有打开的窗口
+- 算法：自动计算最佳网格布局（行×列）
+- 效果：所有窗口均匀填满主窗口区域
+
+**窗口标签带关闭按钮**
+- 每个窗口标签右侧有红色"X"按钮
+- 点击即可快速关闭窗口
+- 无需打开窗口再点击标题栏的关闭按钮
+
+### 2. 窗口自动置顶 ⭐⭐⭐⭐
+
+**点击窗口自动聚焦**
+- 点击任意窗口，它会自动置顶
+- 任务栏按钮会高亮显示当前聚焦的窗口
+- 提升多窗口操作体验
+
+## 使用说明
+
+### 创建窗口
+1. 点击左上角的"+"按钮
+2. 新窗口会自动创建并错开位置
+
+### 自动布局
+1. 创建多个窗口（例如4个）
+2. 点击"自动布局"按钮
+3. 所有窗口会自动排列成2×2网格
+4. 每个窗口大小相同，填满整个屏幕
+
+**布局算法**：
+- 1个窗口：1×1（全屏）
+- 2个窗口：2×1（左右分屏）
+- 3个窗口：2×2（右下空）
+- 4个窗口：2×2（完美网格）
+- 5-6个窗口：3×2
+- 7-9个窗口：3×3
+- 以此类推...
+
+### 快速关闭窗口
+**方法1：任务栏关闭**
+- 点击窗口标签右侧的红色"X"按钮
+- 窗口立即关闭
+
+**方法2：窗口标题栏关闭**
+- 点击窗口标题栏右上角的"×"
+- 窗口关闭
+
+### 窗口管理
+**聚焦窗口**：
+- 点击任务栏的窗口按钮
+- 或直接点击窗口本身
+- 窗口会自动置顶并聚焦
+
+**重新打开窗口**：
+- 关闭的窗口不会被删除
+- 点击任务栏按钮可以重新打开
+
+## 技术实现
+
+### 任务栏布局代码
+```cpp
+// "+" button (leftmost, fixed position)
+if (ImGui::Button("+", ImVec2(30, 30))) {
+    // Create new window
+}
+
+// Auto-layout button
+if (ImGui::Button("自动布局", ImVec2(80, 30))) {
+    // Calculate grid layout
+    int cols = (int)std::ceil(std::sqrt(windowCount));
+    int rows = (int)std::ceil((float)windowCount / cols);
+
+    // Tile all windows
+    for each window:
+        windowPos = ImVec2(col * windowWidth, row * windowHeight);
+        windowSize = ImVec2(windowWidth, windowHeight);
+}
+
+// Window buttons with close buttons
+for each window:
+    // Window button (blue if focused)
+    if (ImGui::Button(windowName)) {
+        // Open/focus window
+    }
+
+    // Close button (red X)
+    if (ImGui::Button("X")) {
+        // Close window
+    }
+```
+
+### 窗口自动置顶
+```cpp
+void RenderTabWindow(TabState* tab, int tabIndex) {
+    // Bring to front if active
+    if (tabIndex == g_appState.activeTabIndex) {
+        ImGui::SetNextWindowFocus();
+    }
+
+    // Detect focus change
+    bool wasFocused = tab->windowFocused;
+    tab->windowFocused = ImGui::IsWindowFocused();
+
+    // Update active tab when window gains focus
+    if (!wasFocused && tab->windowFocused) {
+        g_appState.activeTabIndex = tabIndex;
+    }
+}
+```
+
+## 版本对比
+
+| 功能 | v4.0 | v4.1 |
+|------|------|------|
+| 多窗口系统 | ✓ | ✓ |
+| "+"按钮位置 | 右侧（移动） | 左侧（固定） |
+| 自动布局 | ✗ | ✓ |
+| 任务栏关闭按钮 | ✗ | ✓ |
+| 点击窗口置顶 | 手动 | 自动 |
+
+## 使用场景
+
+### 场景1：同时抓取多个网站
+1. 点击"+"创建3个窗口
+2. 在每个窗口输入不同URL
+3. 点击"自动布局"，窗口自动排列
+4. 依次启动抓取，实时查看进度
+
+### 场景2：对比不同网站
+1. 创建2个窗口
+2. 点击"自动布局"，左右分屏
+3. 同时查看两个网站的抓取结果
+
+### 场景3：快速切换工作
+1. 创建多个窗口，每个窗口处理不同任务
+2. 点击任务栏按钮快速切换
+3. 不需要的窗口点击"X"关闭
+4. 需要时再点击按钮重新打开
+
+## 快捷操作
+
+- **创建窗口**：点击"+"
+- **平铺窗口**：点击"自动布局"
+- **关闭窗口**：点击任务栏的"X"
+- **聚焦窗口**：点击窗口或任务栏按钮
+- **移动窗口**：拖动标题栏
+- **调整大小**：拖动窗口边缘
+
+## 已知特性
+
+1. **窗口不会被删除**：关闭窗口只是隐藏，数据仍然保留
+2. **自动布局会重置位置**：使用自动布局后，手动调整的位置会被覆盖
+3. **任务栏不会滚动**：窗口过多时，任务栏可能显示不全（建议不超过10个窗口）
+
+## 下一步计划（v4.2）
+
+- [ ] 窗口标签可以重命名
+- [ ] 窗口可以最小化到任务栏
+- [ ] 保存/恢复窗口布局
+- [ ] 任务栏支持滚动（窗口过多时）
+- [ ] 窗口分组功能
+
+## 编译信息
+
+- 编译日期：2026-02-05
+- 新增依赖：`<cmath>` (std::ceil, std::sqrt)
+- 文件大小：6.3MB
+
+---
+
+**享受更强大的多窗口管理！** 🚀

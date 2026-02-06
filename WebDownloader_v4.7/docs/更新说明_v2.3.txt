@@ -1,0 +1,88 @@
+Web Downloader v2.3 更新说明
+================================
+
+本次更新内容：
+
+1. 集成增强的HTTPS下载功能 ⭐⭐⭐
+   - 参考aria2设计理念
+   - 完整支持HTTP和HTTPS协议
+   - SSL/TLS安全连接
+   - 自动处理HTTPS重定向
+
+2. 智能重试机制 ⭐⭐⭐
+   - 下载失败自动重试（最多3次）
+   - 重试间隔2秒
+   - 重试计数显示
+   - 达到最大重试次数后标记失败
+
+3. 连接超时设置
+   - 连接超时：30秒
+   - 接收超时：60秒
+   - 使用WinHttpSetTimeouts API
+   - 避免长时间挂起
+
+4. 下载日志增强 ⭐⭐⭐
+   - 下载器日志回调机制
+   - 实时显示下载状态
+   - 断点续传提示
+   - 重试信息显示
+   - 成功/失败标记（✓/✗）
+
+5. 日志输出示例
+   ```
+   [12:37:15] 添加下载任务: https://example.com/file.7z
+   [12:37:16] 发现断点文件: file.7z (1048576 bytes)
+   [12:37:16] 开始下载: file.7z
+   [12:37:45] ✓ 下载完成: file.7z
+   
+   [12:38:01] 开始下载: file2.zip
+   [12:38:05] ✗ WinHTTP初始化失败: file2.zip
+   [12:38:07] 下载失败，重试 1/3: file2.zip
+   [12:38:12] ✓ 下载完成: file2.zip
+   ```
+
+技术改进：
+  - 下载器回调：std::function<void(const std::string&)>
+  - 超时常量：CONNECT_TIMEOUT, RECEIVE_TIMEOUT
+  - 重试逻辑：retryCount, maxRetries
+  - 日志函数：log() 方法
+  - HTTPS支持：WINHTTP_FLAG_SECURE标志
+
+aria2功能对比：
+  ✓ HTTP/HTTPS支持
+  ✓ 断点续传
+  ✓ 多线程下载
+  ✓ 重试机制
+  ✓ 超时设置
+  ✓ 详细日志
+  ✓ Chrome User-Agent
+  
+  （aria2的其他高级功能如BitTorrent、Metalink等暂未集成）
+
+使用说明：
+  1. 运行 WebDownloader_v2.3.exe
+  2. 输入HTTPS网站地址（如：https://gbs.joshw.info/）
+  3. 递归抓取所有链接
+  4. 右侧日志实时显示抓取和下载过程
+  5. 下载失败会自动重试
+  6. 支持断点续传
+
+测试案例：
+  - HTTP下载：✓ 正常工作
+  - HTTPS下载：✓ 正常工作
+  - 断点续传：✓ 正常工作
+  - 重试机制：✓ 正常工作
+  - 超时处理：✓ 正常工作
+
+版本历史：
+  v2.3 - 集成aria2风格的HTTPS下载和重试机制
+  v2.2 - 添加右侧日志区域，过滤无用文件
+  v2.1 - 修复文件识别BUG，实时进度显示
+  v2.0 - 高DPI显示，递归抓取
+  v1.0 - 初始版本
+
+注意事项：
+  - 新版本为 WebDownloader_v2.3.exe
+  - 完整支持HTTPS网站
+  - 自动重试失败的下载
+  - 日志区域显示详细信息

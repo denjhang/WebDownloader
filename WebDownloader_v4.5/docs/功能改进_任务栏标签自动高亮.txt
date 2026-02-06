@@ -1,0 +1,314 @@
+# 功能改进：任务栏标签自动高亮
+
+## 更新日期
+2026-02-05
+
+## 改进内容 ⭐⭐⭐⭐
+
+**功能**：
+当用户点击或使用子窗口时，任务栏对应的标签自动高亮显示。
+
+**改进前**：
+- 只有点击窗口标题栏才会高亮任务栏标签
+- 点击窗口内容区域（输入框、按钮等）不会高亮标签
+- 用户难以识别当前正在使用哪个窗口
+
+**改进后**：
+- ✅ 点击窗口任何区域都会高亮任务栏标签
+- ✅ 窗口获得焦点时自动高亮
+- ✅ 标签颜色更可靠地反映活动状态
+
+---
+
+## 技术实现
+
+### 1. 活动窗口检测
+
+**改进前的逻辑**：
+```cpp
+// 只在窗口从未聚焦变为聚焦时更新
+if (!wasFocused && tab->windowFocused) {
+    g_appState.activeTabIndex = tabIndex;
+}
+```
+
+**问题**：
+- 只在焦点状态改变时触发
+- 如果窗口已经有焦点，点击不会更新activeTabIndex
+- 导致标签高亮不准确
+
+**改进后的逻辑**：
+```cpp
+// 如果窗口有焦点且不是当前活动窗口，更新活动索引
+if (tab->windowFocused && g_appState.activeTabIndex != tabIndex) {
+    g_appState.activeTabIndex = tabIndex;
+}
+
+// 如果窗口被点击（即使还没获得焦点），立即更新活动索引
+if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    g_appState.activeTabIndex = tabIndex;
+}
+```
+
+**改进点**：
+1. 窗口有焦点时持续检查并更新activeTabIndex
+2. 窗口被点击时立即更新，不等待焦点改变
+3. 更及时、更可靠的活动窗口跟踪
+
+---
+
+### 2. 标签颜色逻辑
+
+**改进前的逻辑**：
+```cpp
+// 使用windowFocused决定颜色
+ImVec4 tabColor = g_appState.tabs[i]->windowFocused
+    ? ImVec4(0.3f, 0.6f, 0.9f, 1.0f)   // Light blue for focused
+    : ImVec4(0.25f, 0.25f, 0.25f, 1.0f); // Dark gray for unfocused
+```
+
+**问题**：
+- `windowFocused`是ImGui的焦点状态，可能不准确
+- 多个窗口可能同时认为自己有焦点
+- 标签高亮可能不一致
+
+**改进后的逻辑**：
+```cpp
+// 使用activeTabIndex决定颜色
+ImVec4 tabColor = (i == g_appState.activeTabIndex)
+    ? ImVec4(0.3f, 0.6f, 0.9f, 1.0f)   // Light blue for active
+    : ImVec4(0.25f, 0.25f, 0.25f, 1.0f); // Dark gray for inactive
+```
+
+**改进点**：
+1. 使用全局的activeTabIndex作为唯一真相来源
+2. 确保只有一个标签高亮
+3. 标签颜色与实际活动窗口完全一致
+
+---
+
+## 用户体验改进
+
+### 改进前的问题
+
+**场景1：点击输入框**
+```
+1. 用户点击窗口的URL输入框
+2. 输入框获得焦点，可以输入
+3. 但任务栏标签不高亮 ✗
+4. 用户不知道当前在哪个窗口工作
+```
+
+**场景2：点击按钮**
+```
+1. 用户点击"递归抓取"按钮
+2. 按钮响应，开始抓取
+3. 但任务栏标签不高亮 ✗
+4. 多窗口时容易混淆
+```
+
+### 改进后的体验
+
+**场景1：点击输入框**
+```
+1. 用户点击窗口的URL输入框
+2. 输入框获得焦点，可以输入
+3. 任务栏标签立即高亮 ✓
+4. 用户清楚知道当前窗口
+```
+
+**场景2：点击按钮**
+```
+1. 用户点击"递归抓取"按钮
+2. 按钮响应，开始抓取
+3. 任务栏标签立即高亮 ✓
+4. 多窗口时不会混淆
+```
+
+**场景3：窗口切换**
+```
+1. 用户在Window 1工作
+2. 点击Window 2的任何区域
+3. Window 2的标签立即高亮 ✓
+4. Window 1的标签变暗 ✓
+5. 视觉反馈清晰明确
+```
+
+---
+
+## 视觉效果
+
+### 标签颜色
+
+**活动标签（高亮）**：
+- 背景色：浅蓝色 `rgb(77, 153, 230)`
+- 关闭按钮：浅蓝色 `rgba(128, 191, 255, 1.0)`
+- 悬停时：更亮的蓝色 `rgb(102, 179, 255)`
+
+**非活动标签（暗淡）**：
+- 背景色：深灰色 `rgb(64, 64, 64)`
+- 关闭按钮：灰色 `rgba(102, 102, 102, 1.0)`
+- 悬停时：浅蓝色（与活动标签相同）
+
+### 交互反馈
+
+**点击窗口内容区域**：
+```
+[Window 1  ×] [Window 2  ×] [Window 3  ×]
+   ↑ 暗淡        ↑ 暗淡        ↑ 暗淡
+
+用户点击Window 2的输入框 → 立即变化：
+
+[Window 1  ×] [Window 2  ×] [Window 3  ×]
+   ↑ 暗淡        ↑ 高亮！      ↑ 暗淡
+```
+
+---
+
+## 技术细节
+
+### IsWindowHovered vs IsWindowFocused
+
+**IsWindowHovered**：
+- 检测鼠标是否在窗口上方
+- 不需要窗口有焦点
+- 适合检测点击意图
+
+**IsWindowFocused**：
+- 检测窗口是否有键盘焦点
+- 可能有延迟
+- 适合检测实际焦点状态
+
+**组合使用**：
+```cpp
+// 立即响应点击
+if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    g_appState.activeTabIndex = tabIndex;
+}
+
+// 持续跟踪焦点
+if (tab->windowFocused && g_appState.activeTabIndex != tabIndex) {
+    g_appState.activeTabIndex = tabIndex;
+}
+```
+
+### activeTabIndex的作用
+
+**单一真相来源**：
+- 全局变量，只有一个值
+- 明确指示哪个窗口是活动的
+- 避免多个窗口同时认为自己活动
+
+**用途**：
+1. 决定任务栏标签颜色
+2. 决定关闭按钮颜色
+3. 可用于其他需要知道活动窗口的功能
+
+---
+
+## 测试建议
+
+### 测试1：点击窗口内容
+1. 创建3个窗口
+2. 点击Window 2的URL输入框
+3. **预期结果**：
+   - Window 2的任务栏标签高亮（浅蓝色）
+   - 其他标签变暗（深灰色）
+
+### 测试2：点击按钮
+1. 创建2个窗口
+2. 点击Window 1的"递归抓取"按钮
+3. **预期结果**：
+   - Window 1的标签高亮
+   - Window 2的标签变暗
+
+### 测试3：窗口切换
+1. 创建3个窗口
+2. 依次点击每个窗口的不同区域
+3. **预期结果**：
+   - 每次点击，对应标签立即高亮
+   - 只有一个标签高亮
+   - 切换流畅无延迟
+
+### 测试4：标题栏点击
+1. 创建2个窗口
+2. 点击Window 2的标题栏
+3. **预期结果**：
+   - Window 2的标签高亮
+   - 与点击内容区域效果相同
+
+---
+
+## 修改的文件
+
+- [main.cpp:134-153](../main.cpp#L134-L153) - 改进活动窗口检测逻辑
+- [main.cpp:867-903](../main.cpp#L867-L903) - 使用activeTabIndex决定标签颜色
+
+**关键改动**：
+```cpp
+// 改进1：更及时的活动窗口检测
+if (tab->windowFocused && g_appState.activeTabIndex != tabIndex) {
+    g_appState.activeTabIndex = tabIndex;
+}
+if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+    g_appState.activeTabIndex = tabIndex;
+}
+
+// 改进2：使用activeTabIndex决定颜色
+ImVec4 tabColor = (i == g_appState.activeTabIndex)
+    ? ImVec4(0.3f, 0.6f, 0.9f, 1.0f)   // Active
+    : ImVec4(0.25f, 0.25f, 0.25f, 1.0f); // Inactive
+```
+
+---
+
+## 编译信息
+
+- 编译日期：2026-02-05 18:39
+- 编译器：MinGW GCC 15.2.0
+- 文件大小：7.9MB
+
+---
+
+## 重要性
+
+⭐⭐⭐⭐ 重要的用户体验改进
+
+这个改进显著提升了多窗口使用时的体验：
+- ✅ 用户始终知道当前在哪个窗口工作
+- ✅ 标签高亮准确反映活动状态
+- ✅ 交互反馈及时清晰
+- ✅ 多窗口工作流更流畅
+
+---
+
+## 相关改进
+
+### 同时完成的其他改进
+
+1. **关闭调试日志** ✓
+   - 任务栏状态日志
+   - 按钮悬停日志
+   - 备用检测日志
+
+2. **修复输入框焦点** ✓
+   - 移除强制焦点逻辑
+   - 输入框可以正常使用
+
+---
+
+## 用户反馈
+
+请测试新功能并反馈：
+
+1. **标签高亮**
+   - 点击窗口内容时，标签是否立即高亮？
+   - 高亮是否准确？
+
+2. **窗口切换**
+   - 切换窗口时，标签是否正确更新？
+   - 是否只有一个标签高亮？
+
+3. **视觉效果**
+   - 高亮颜色是否清晰？
+   - 活动/非活动标签是否容易区分？

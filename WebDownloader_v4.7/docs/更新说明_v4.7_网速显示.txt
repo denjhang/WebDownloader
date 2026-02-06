@@ -1,0 +1,260 @@
+# Web Downloader v4.7 更新说明
+
+发布日期: 2026-02-06
+版本: v4.7
+
+## ✨ 新功能
+
+### 网速显示
+
+**功能描述**：
+在每个子窗口的标题栏实时显示网络速度，包括上传速度和下载速度。
+
+**显示格式**：
+```
+窗口名称  [↑上传速度 KB/s ↓下载速度 KB/s]
+```
+
+**示例**：
+```
+gbs.joshw.info  [↑0.0 KB/s ↓1234.5 KB/s]
+```
+
+**支持场景**：
+1. **下载时**：显示 aria2 的下载速度和上传速度
+2. **抓取时**：显示 HTTP 请求的网络速度（未来实现）
+3. **空闲时**：不显示速度信息
+
+### 速度单位
+
+**单位**：KB/s（千字节/秒）
+
+**符号**：
+- `↑` - 上传速度
+- `↓` - 下载速度
+
+**自动转换**：
+- 自动从 aria2 输出的 KiB/MiB/GiB 转换为 KB/s
+- 1 MiB = 1024 KiB
+- 1 GiB = 1024 MiB = 1048576 KiB
+
+## 技术实现
+
+### 数据结构
+
+在 `TabState` 中添加：
+```cpp
+// Network speed monitoring
+std::atomic<double> uploadSpeed{0.0};        // Upload speed in KB/s
+std::atomic<double> downloadSpeed{0.0};      // Download speed in KB/s
+std::atomic<size_t> totalBytesUploaded{0};
+std::atomic<size_t> totalBytesDownloaded{0};
+std::chrono::steady_clock::time_point lastSpeedUpdate;
+```
+
+### 速度解析
+
+**aria2 输出格式**：
+```
+[#1 SIZE:123.4MiB/456.7MiB(27%) CN:5 DL:1.2MiB UP:12.3KiB]
+```
+
+**解析逻辑**：
+1. 查找 `DL:` 标记，提取下载速度
+2. 查找 `UP:` 标记，提取上传速度
+3. 解析单位（KiB/MiB/GiB）
+4. 转换为统一的 KB/s 单位
+5. 更新 `uploadSpeed` 和 `downloadSpeed`
+
+**代码示例**：
+```cpp
+// Parse download speed from aria2 output
+size_t dlPos = line.find("DL:");
+if (dlPos != std::string::npos) {
+    std::string speedStr = line.substr(dlPos + 3, ...);
+    double speed = 0.0;
+
+    if (speedStr.find("MiB") != std::string::npos) {
+        speed = std::stod(speedStr) * 1024.0; // Convert MiB to KiB
+    } else if (speedStr.find("KiB") != std::string::npos) {
+        speed = std::stod(speedStr);
+    }
+
+    GetActiveTab().downloadSpeed = speed;
+}
+```
+
+### 窗口标题更新
+
+**实现**：
+```cpp
+// Build window title with network speed
+char windowTitle[256];
+double upSpeed = tab->uploadSpeed.load();
+double downSpeed = tab->downloadSpeed.load();
+
+if (upSpeed > 0.0 || downSpeed > 0.0) {
+    snprintf(windowTitle, sizeof(windowTitle), "%s  [↑%.1f KB/s ↓%.1f KB/s]",
+             tab->tabName.c_str(), upSpeed, downSpeed);
+} else {
+    snprintf(windowTitle, sizeof(windowTitle), "%s", tab->tabName.c_str());
+}
+
+ImGui::Begin(windowTitle, &tab->windowOpen, ImGuiWindowFlags_None);
+```
+
+### 速度清除
+
+**时机**：
+1. aria2 下载完成时
+2. aria2 被停止时
+3. 窗口关闭时
+
+**实现**：
+```cpp
+// Clear network speed
+GetActiveTab().uploadSpeed = 0.0;
+GetActiveTab().downloadSpeed = 0.0;
+```
+
+## 用户体验
+
+### 优点
+
+1. **实时反馈**：
+   - 用户可以实时看到下载速度
+   - 了解网络状况
+   - 判断下载是否正常
+
+2. **多窗口独立**：
+   - 每个窗口显示自己的速度
+   - 互不干扰
+   - 便于对比
+
+3. **简洁直观**：
+   - 显示在标题栏，不占用额外空间
+   - 使用箭头符号，一目了然
+   - 保留一位小数，精度适中
+
+### 示例场景
+
+**场景 1：下载中**
+```
+gbs.joshw.info  [↑0.0 KB/s ↓2345.6 KB/s]
+```
+- 正在下载，速度 2.3 MB/s
+- 没有上传
+
+**场景 2：空闲**
+```
+gbs.joshw.info
+```
+- 没有网络活动
+- 不显示速度信息
+
+**场景 3：多窗口**
+```
+窗口1: gbs.joshw.info  [↑0.0 KB/s ↓1234.5 KB/s]
+窗口2: gsf.joshw.info  [↑0.0 KB/s ↓2345.6 KB/s]
+窗口3: spc.joshw.info  [↑0.0 KB/s ↓3456.7 KB/s]
+```
+- 三个窗口同时下载
+- 各自显示独立的速度
+
+## 已知限制
+
+### 当前限制
+
+1. **仅支持 aria2 下载速度**：
+   - 抓取链接时的速度暂未实现
+   - 需要在 link_extractor 中添加支持
+
+2. **速度更新频率**：
+   - 依赖 aria2 输出频率
+   - 通常每秒更新一次
+
+3. **精度**：
+   - 保留一位小数
+   - 对于极高速度可能显示不够精确
+
+### 未来改进
+
+1. **抓取速度显示**：
+   - 在 link_extractor 中添加速度监控
+   - 显示 HTTP 请求的速度
+
+2. **速度图表**：
+   - 添加速度曲线图
+   - 显示历史速度变化
+
+3. **总流量统计**：
+   - 显示总上传/下载流量
+   - 保存到数据文件
+
+4. **速度限制**：
+   - 允许用户设置速度上限
+   - 传递给 aria2
+
+## 文件变更
+
+### 修改的文件
+
+**main.cpp**：
+1. 在 `TabState` 中添加网速相关成员变量
+2. 修改窗口标题生成逻辑
+3. 添加 aria2 输出解析逻辑
+4. 在下载完成/停止时清除速度
+
+**persistence.cpp**：
+1. 更新 `TabState` 结构定义
+2. 添加网速相关成员变量
+
+### 新增文件
+- docs/更新说明_v4.7_网速显示.txt（本文件）
+
+## 测试建议
+
+### 测试场景 1：下载速度显示
+1. 运行程序
+2. 抓取网站链接
+3. 开始下载
+4. 观察窗口标题
+5. 验证速度显示正确
+
+### 测试场景 2：多窗口
+1. 创建多个窗口
+2. 同时开始下载
+3. 观察各窗口标题
+4. 验证速度独立显示
+
+### 测试场景 3：速度清除
+1. 开始下载
+2. 等待速度显示
+3. 停止下载
+4. 验证速度清除
+
+### 测试场景 4：空闲状态
+1. 不进行任何操作
+2. 观察窗口标题
+3. 验证不显示速度信息
+
+## 升级说明
+
+### 从 v4.6.1 升级
+1. 直接替换 WebDownloader.exe
+2. 无需其他配置
+3. 速度显示自动生效
+
+### 数据兼容性
+- 完全兼容 v4.6.1 数据
+- progress.json 正常加载
+- 新增字段不影响旧数据
+
+## 致谢
+
+感谢用户提出网速显示的需求！这个功能让下载过程更加透明和可控。
+
+---
+
+更新日期: 2026-02-06
+作者: Claude Sonnet 4.5

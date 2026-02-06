@@ -1,0 +1,154 @@
+Web Downloader v3.1 更新说明
+================================
+
+本次更新内容：
+
+## 主要功能 ⭐⭐⭐⭐⭐
+
+### 1. 集成Aria2自动下载
+- ✅ 点击"开始下载"按钮自动启动Aria2
+- ✅ 无需手动运行bat脚本
+- ✅ Aria2在后台运行，不弹出命令行窗口
+- ✅ 支持停止下载功能
+
+### 2. 实时日志重定向
+- ✅ Aria2输出重定向到程序日志区域
+- ✅ 实时显示下载进度
+- ✅ 显示下载速度、剩余时间等信息
+- ✅ 所有日志带 `[Aria2]` 前缀
+
+### 3. 日志区域增强
+- ✅ **支持文本选择和复制**（使用InputTextMultiline）
+- ✅ 添加"复制全部"按钮，一键复制所有日志
+- ✅ 保持自动滚动功能
+- ✅ 保持清空日志功能
+
+### 4. 进程管理
+- ✅ 程序退出时自动停止Aria2
+- ✅ 支持手动停止下载
+- ✅ 防止重复启动Aria2
+
+## 使用流程
+
+### 旧版本（v3.0）
+1. 抓取链接
+2. 选择文件类型
+3. 点击"生成 Aria2 下载脚本"
+4. **手动运行 start_download.bat** ❌
+5. 在命令行窗口查看进度 ❌
+
+### 新版本（v3.1）
+1. 抓取链接
+2. 选择文件类型
+3. 点击"开始下载" ✓
+4. **在程序内查看实时进度** ✓
+5. 需要时点击"停止下载" ✓
+
+## 技术实现
+
+### Aria2进程管理
+```cpp
+// 创建管道重定向stdout/stderr
+CreatePipe(&hReadPipe, &hWritePipe, &sa, 0);
+
+// 启动Aria2进程（隐藏窗口）
+CreateProcessA(..., CREATE_NO_WINDOW, ...);
+
+// 读取输出并添加到日志
+while (ReadFile(hReadPipe, buffer, ...)) {
+    AddLog("[Aria2] " + line);
+}
+```
+
+### 日志区域改进
+```cpp
+// 旧版本：TextUnformatted（不支持选择）
+ImGui::TextUnformatted(logBuffer.c_str());
+
+// 新版本：InputTextMultiline（支持选择和复制）
+ImGui::InputTextMultiline("##log", displayBuffer, size,
+    ImVec2(-1, -1), ImGuiInputTextFlags_ReadOnly);
+```
+
+### 一键复制功能
+```cpp
+if (ImGui::SmallButton("复制全部")) {
+    ImGui::SetClipboardText(g_appState.logBuffer.c_str());
+    AddLog("✓ 已复制到剪贴板");
+}
+```
+
+## Aria2参数
+
+```
+--input-file=download.txt          # 从文件读取URL
+--dir=downloads                     # 下载目录
+--max-connection-per-server=16     # 每服务器16连接
+--split=16                          # 16分片下载
+--min-split-size=1M                 # 最小分片1MB
+--max-concurrent-downloads=5        # 并发5个文件
+--continue=true                     # 断点续传
+--auto-file-renaming=false          # 禁止自动重命名
+--console-log-level=notice          # 日志级别
+--summary-interval=1                # 1秒更新一次
+```
+
+## 界面改进
+
+### 下载按钮
+- 未运行时：显示"开始下载 (Start Download)"
+- 运行中时：显示"停止下载 (Stop Download)"
+- 状态提示：显示"Aria2 运行中..."
+
+### 日志区域
+- 顶部工具栏：日志 | 清空 | 复制全部 | 自动滚动
+- 主体区域：可选择、可复制的文本框
+- 自动滚动：保持在最新日志
+
+## 示例日志输出
+
+```
+[12:30:15] 开始递归抓取: https://gbs.joshw.info/
+[12:30:45] ✓ 完成！找到 1234 个文件，扫描了 28 个目录
+[12:30:45] 找到的文件类型: 7z zip rar
+[12:30:50] ✓ 已生成 download.txt (856 个文件)
+[12:30:50] 正在启动 Aria2...
+[12:30:51] ✓ Aria2 已启动
+[12:30:52] [Aria2] [#1 SIZE:0B/15.2MiB(0%) CN:16 DL:2.5MiB ETA:6s]
+[12:30:53] [Aria2] [#1 SIZE:5.1MiB/15.2MiB(33%) CN:16 DL:5.1MiB ETA:2s]
+[12:30:54] [Aria2] [#1 SIZE:10.8MiB/15.2MiB(71%) CN:16 DL:5.7MiB ETA:1s]
+[12:30:55] [Aria2] [#1 SIZE:15.2MiB/15.2MiB(100%) CN:16 DL:4.4MiB]
+[12:30:55] [Aria2] Download complete: file.7z
+[12:31:20] ✓ Aria2 下载完成
+```
+
+## 注意事项
+
+- 下载过程中不要关闭程序，否则会中断下载
+- 可以随时点击"停止下载"暂停
+- 再次点击"开始下载"会继续未完成的下载（断点续传）
+- 日志区域支持鼠标选择和Ctrl+C复制
+- 点击"复制全部"可一键复制所有日志
+
+## 版本对比
+
+| 功能 | v3.0 | v3.1 |
+|------|------|------|
+| 链接抓取 | ✓ | ✓ |
+| 生成脚本 | ✓ | ✓ |
+| 自动启动Aria2 | ✗ | ✓ |
+| 实时日志 | ✗ | ✓ |
+| 日志复制 | 部分 | 完整 |
+| 停止下载 | ✗ | ✓ |
+| 进程管理 | ✗ | ✓ |
+
+## 版本历史
+
+- **v3.1** - 集成Aria2自动下载，实时日志，日志复制
+- **v3.0** - 重构为链接抓取器 + Aria2下载
+- **v2.4** - 修复Apache排序链接问题
+- **v2.3** - 集成aria2风格的HTTPS下载和重试机制
+- **v2.2** - 添加右侧日志区域，过滤无用文件
+- **v2.1** - 修复文件识别BUG，实时进度显示
+- **v2.0** - 高DPI显示，递归抓取
+- **v1.0** - 初始版本
